@@ -14,6 +14,7 @@ Updates:
 """
 
 import sys, os, time, random, argparse, threading, traceback
+from collections import deque
 sys.path.insert(0, os.path.dirname(__file__))
 import config_manager
 
@@ -110,6 +111,8 @@ SAVE_INTERVAL = 60.0
 CD_APP_SPEECH  = 90
 CD_IDLE_SPEECH = 40
 CD_MEET_SPEECH = 180
+SPEECH_MIN_SEC = 2.5    # each bubble stays at least this long before the next one
+SPEECH_MAX_WAITING = 6  # oldest waiting messages are dropped beyond this
 
 EMOTION_ANIM = {
     "excited":   "happy",
@@ -213,7 +216,8 @@ class DesktopPet:
         self._feeding          = False
         self._feed_timer       = 0.0
         self._listening_mode   = False
-        self._queued_speech    = None
+        self._speech_queue     = deque(maxlen=SPEECH_MAX_WAITING)
+        self._speech_next      = 0.0   # earliest time the next bubble may show
 
         # ── Animation ─────────────────────────────────────────────────────
         self._anim      = "idle"
@@ -746,6 +750,7 @@ class DesktopPet:
             return
         self.speech.say(msg, int(self.x), int(self.y),
                         duration_ms=12000, lift=self._speech_lift())
+        self._speech_next = time.monotonic() + SPEECH_MIN_SEC
         self.particles.emit_exclaim()
         if first:
             self.do_trick()
@@ -886,12 +891,7 @@ class DesktopPet:
             self.particles.emit_levelup()
             self.notify.level_up(self.state.level)
 
-            new = unlocked_accessories(self.state.level)
-            if new:
-                self._queue(f"Level {self.state.level}! "
-                            f"{new[-1].replace('_', ' ').title()} unlocked! 🎉")
-            else:
-                self._queue(f"Level {self.state.level}! Getting stronger! 💪")
+            self._queue(f"Level {self.state.level}! Getting stronger! 💪")
 
     # ── Animation ─────────────────────────────────────────────────────────
 
@@ -988,7 +988,16 @@ class DesktopPet:
     # ── Speech ────────────────────────────────────────────────────────────
 
     def _queue(self, msg):
-        if msg: self._queued_speech = msg
+        """Add a message to the speech queue; messages are shown one after another."""
+        if msg and msg not in self._speech_queue:
+            self._speech_queue.append(msg)
+
+    def _show_next_speech(self, now):
+        if not self._speech_queue or now < self._speech_next:
+            return
+        self.speech.say(self._speech_queue.popleft(), int(self.x), int(self.y),
+                        lift=self._speech_lift())
+        self._speech_next = now + SPEECH_MIN_SEC
 
     def _handle_speech(self, state, ctx):
         now = time.monotonic()
@@ -1203,10 +1212,7 @@ class DesktopPet:
             self._handle_speech(state, ctx)
             self._pump_achievements()
 
-            if self._queued_speech:
-                self.speech.say(self._queued_speech, int(self.x), int(self.y),
-                                lift=self._speech_lift())
-                self._queued_speech = None
+            self._show_next_speech(now)
 
             self._tick_anim()
             self.window.draw_frame(self._get_frame())
