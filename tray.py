@@ -2,7 +2,14 @@
 tray.py — System tray with full menu.
 All Tkinter calls go through root.after() — never called directly from pystray thread.
 """
-import threading
+import os, sys, threading
+
+def _startup_command() -> str:
+    """Command stored in the Windows Run key."""
+    if getattr(sys, "frozen", False):          # built .exe: takes no script argument
+        return f'"{sys.executable}"'
+    script = os.path.join(os.path.dirname(os.path.abspath(__file__)), "main.py")
+    return f'"{sys.executable}" "{script}"'
 
 def _startup_enabled():
     try:
@@ -16,13 +23,12 @@ def _startup_enabled():
 
 def _set_startup(enabled):
     try:
-        import winreg, sys, os
+        import winreg
         k = winreg.OpenKey(winreg.HKEY_CURRENT_USER,
             r"Software\Microsoft\Windows\CurrentVersion\Run",
             0, winreg.KEY_SET_VALUE)
         if enabled:
-            path = f'"{sys.executable}" "{os.path.abspath("main.py")}"'
-            winreg.SetValueEx(k, "DesktopPet", 0, winreg.REG_SZ, path)
+            winreg.SetValueEx(k, "DesktopPet", 0, winreg.REG_SZ, _startup_command())
         else:
             try: winreg.DeleteValue(k, "DesktopPet")
             except: pass

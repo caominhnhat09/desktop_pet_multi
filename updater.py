@@ -21,7 +21,8 @@ class UpdateChecker:
         self._owner    = owner
         self._repo     = repo
         self._callback = callback
-        self._last_check = 0.0
+        # Time of the last ATTEMPT, so a failed check also waits CHECK_INTERVAL.
+        self._last_check = time.monotonic()
         self._latest   = None
         # Check immediately in background
         threading.Thread(target=self._check, daemon=True).start()
@@ -34,7 +35,6 @@ class UpdateChecker:
             data = json.loads(urllib.request.urlopen(req, timeout=6).read())
             tag  = data.get("tag_name", "").lstrip("v")
             html = data.get("html_url", "")
-            self._last_check = time.monotonic()
 
             if tag and self._is_newer(tag):
                 self._latest = (tag, html)
@@ -58,6 +58,7 @@ class UpdateChecker:
     def tick(self):
         """Call periodically — re-checks every 24h."""
         if time.monotonic() - self._last_check > CHECK_INTERVAL:
+            self._last_check = time.monotonic()
             threading.Thread(target=self._check, daemon=True).start()
 
     @property

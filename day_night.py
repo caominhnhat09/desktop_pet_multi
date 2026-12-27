@@ -67,7 +67,11 @@ def get_idle_seconds():
         lii = _LASTINPUTINFO()
         lii.cbSize = ctypes.sizeof(_LASTINPUTINFO)
         ctypes.windll.user32.GetLastInputInfo(ctypes.byref(lii))
-        ms = ctypes.windll.kernel32.GetTickCount() - lii.dwTime
+        # Both are 32-bit tick counts that wrap; the mask keeps the difference correct
+        # after 24.9 days (sign bit) and 49.7 days (wrap-around) of uptime.
+        ms = (ctypes.windll.kernel32.GetTickCount() - lii.dwTime) & 0xFFFFFFFF
+        if ms >= 0x80000000:       # last input reported slightly ahead of the tick count
+            ms = 0
         return ms / 1000.0
     except Exception:
         return 0.0

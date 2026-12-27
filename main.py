@@ -556,12 +556,19 @@ class DesktopPet:
         classified = self.brain.classify_command(text)
         if classified["action"] == "unknown":
             self.memory.add_exchange(text, "")
+            pet_entry = self.memory._data["exchanges"][-1]
+
+            def on_reply(reply, intent, emotion):
+                # Instant reply first, then the LLM reply (if any) replaces it in memory.
+                pet_entry["text"] = reply[:200]
+                self._on_llm_response(reply, intent, emotion)
+
             facts_before = len(self.memory._data.get("facts", {}))
             self.memory._extract_facts(text)
             facts_after  = len(self.memory._data.get("facts", {}))
             if facts_after > facts_before:
                 self.achievements.on_fact_learned(facts_after)
-            self.brain.respond_async(text, self._on_llm_response,
+            self.brain.respond_async(text, on_reply,
                                      self.app_watch.get().category)
         else:
             response = self.cmd.execute(classified)

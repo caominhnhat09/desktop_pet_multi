@@ -30,10 +30,18 @@ def _get_clipboard() -> str:
         import ctypes
         CF_TEXT      = 1
         CF_UNICODETEXT = 13
-        user32 = ctypes.windll.user32
-        kernel32 = ctypes.windll.kernel32
+        # Handles and pointers are 64-bit: without these types ctypes cuts them to 32 bits
+        # and every read fails.
+        user32   = ctypes.WinDLL("user32")
+        kernel32 = ctypes.WinDLL("kernel32")
+        user32.OpenClipboard.argtypes    = [ctypes.c_void_p]
+        user32.GetClipboardData.argtypes = [ctypes.c_uint]
+        user32.GetClipboardData.restype  = ctypes.c_void_p
+        kernel32.GlobalLock.argtypes     = [ctypes.c_void_p]
+        kernel32.GlobalLock.restype      = ctypes.c_void_p
+        kernel32.GlobalUnlock.argtypes   = [ctypes.c_void_p]
 
-        if not user32.OpenClipboard(0):
+        if not user32.OpenClipboard(None):
             return ""
         try:
             handle = user32.GetClipboardData(CF_UNICODETEXT)
@@ -42,9 +50,10 @@ def _get_clipboard() -> str:
             ptr = kernel32.GlobalLock(handle)
             if not ptr:
                 return ""
-            text = ctypes.wstring_at(ptr)
-            kernel32.GlobalUnlock(handle)
-            return text or ""
+            try:
+                return ctypes.wstring_at(ptr) or ""
+            finally:
+                kernel32.GlobalUnlock(handle)
         finally:
             user32.CloseClipboard()
     except Exception:

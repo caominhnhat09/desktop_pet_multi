@@ -673,8 +673,11 @@ class LLMBrain:
         # Build messages
         messages = [{"role": "system", "content": system}]
         if self._memory:
-            past = _sanitize_history(self._memory.get_recent_exchanges(6))
-            messages += past
+            past = self._memory.get_recent_exchanges(6)
+            # The current message is already logged; it is appended below, so drop it here.
+            if len(past) >= 2 and past[-2].get("content") == user_text[:200]:
+                past = past[:-2]
+            messages += _sanitize_history(past)
         else:
             messages += _sanitize_history(self._history[-(MAX_HISTORY):])
         messages.append({"role": "user", "content": user_text})
@@ -864,11 +867,11 @@ def _sanitize_history(messages: list) -> list:
     bắt chước (lịch sử còn "Woof!" từ lúc pet là chó)."""
     clean = []
     for m in messages:
-        if m.get("role") == "assistant":
+        if m.get("role") in ("assistant", "pet"):      # memory.json stores "pet"
             text = _strip_animal_sounds(m.get("content", ""))
             if not text:
                 continue
-            m = {**m, "content": text}
+            m = {**m, "role": "assistant", "content": text}
         clean.append(m)
     return clean
 
