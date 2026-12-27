@@ -838,7 +838,7 @@ def _parse_duration_seconds(low: str) -> int:
     else:
         nums = re.findall(r"\d+", low)          # "timer 3" -> 3 phút như trước
         seconds = (int(nums[0]) if nums else 5) * 60
-    return int(min(max(seconds, 5), 24 * 3600))   # 5 giây .. 24 giờ
+    return int(seconds)      # giới hạn được kiểm tra (và báo cho người dùng) ở DesktopPet.set_timer
 
 
 # Tiếng kêu động vật ("Woof!", "Meow", "*purrs*", "Roar"...). Mô hình nhỏ hay chèn vào,

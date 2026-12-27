@@ -111,6 +111,7 @@ SAVE_INTERVAL = 60.0
 CD_APP_SPEECH  = 90
 CD_IDLE_SPEECH = 40
 CD_MEET_SPEECH = 180
+TIMER_MIN_SEC  = 5      # shortest timer; shown and counted as this
 SPEECH_MIN_SEC = 2.5    # each bubble stays at least this long before the next one
 SPEECH_MAX_WAITING = 6  # oldest waiting messages are dropped beyond this
 
@@ -720,13 +721,16 @@ class DesktopPet:
         return f"{sec}s"
 
     def set_timer(self, seconds: int) -> str:
-        seconds = max(5, int(seconds))
+        seconds = max(TIMER_MIN_SEC, int(seconds))      # shorter requests become the minimum
+        if seconds > 24 * 3600:
+            return "A timer can be 24 hours at most ⏰"
         label   = self._fmt_duration(seconds)
         due     = time.strftime("%H:%M", time.localtime(time.time() + seconds))
         t = threading.Timer(seconds, self._timer_fired, args=(label,))
         t.daemon = True
         t.start()
         self._timers = [x for x in self._timers if x.is_alive()] + [t]
+        print(f"[pet] timer set: {label} (rings at {due})")
         return f"Timer set: {label} ⏰ (rings at {due})"
 
     def cancel_timers(self) -> int:
