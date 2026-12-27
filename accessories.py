@@ -157,15 +157,7 @@ ACCESSORIES = {
 
 def unlocked_accessories(level: int) -> list[str]:
     """Return list of accessory names unlocked at this level."""
-    month = datetime.datetime.now().month
-    result = []
-    for name, (fn, min_lvl) in ACCESSORIES.items():
-        if level < min_lvl:
-            continue
-        if name == "santa_hat" and month != 12:
-            continue
-        result.append(name)
-    return result
+    return list(ACCESSORIES.keys())
 
 
 def apply_accessory(frame: Image.Image, name: str,

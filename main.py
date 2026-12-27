@@ -883,7 +883,6 @@ class DesktopPet:
 
         if leveled:
             self.emotion.on_levelup()
-            self.achievements.on_level_up(self.state.level)
             self.particles.emit_levelup()
             self.notify.level_up(self.state.level)
 

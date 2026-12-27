@@ -46,6 +46,7 @@ class SettingsWindow:
         if self._win and self._win.winfo_exists():
             self._win.lift()
             return
+        self._pet.achievements.on_settings_opened()
         self._build()
 
     def _build(self):
@@ -467,6 +468,7 @@ class SettingsWindow:
             self._mem_dash = MemoryDashboard(
                 self._pet.window.root,
                 self._pet.memory)
+        self._pet.achievements.on_memory_opened()
         self._mem_dash.open()
 
     # ── Achievements ──────────────────────────────────────────────────────

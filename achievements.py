@@ -138,15 +138,6 @@ ACHIEVEMENTS = [
     ("memory_opened",   "bronze", "explorer",  "🧠", "Introspective",
      "Open the memory dashboard.", False),
 
-    # ── Legend ────────────────────────────────────────────────────────────
-    ("level_5",         "bronze", "legend",    "⬆️", "Growing Up",
-     "Reach level 5.", False),
-    ("level_10",        "silver", "legend",    "💪", "Veteran",
-     "Reach level 10.", False),
-    ("level_20",        "gold",   "legend",    "🌟", "Elite",
-     "Reach level 20.", False),
-    ("level_50",        "legend", "legend",    "👑", "Mythic",
-     "Reach level 50. You are a legend.", False),
 
     # ── Secret ────────────────────────────────────────────────────────────
     ("late_night_50",   "secret", "secret",    "🦇", "Creature of the Night",
@@ -308,11 +299,6 @@ class AchievementSystem:
     def on_session_end(self, duration_minutes: float):
         if duration_minutes >= 240:   self.unlock("long_session")
 
-    def on_level_up(self, level: int):
-        if level >= 5:                self.unlock("level_5")
-        if level >= 10:               self.unlock("level_10")
-        if level >= 20:               self.unlock("level_20")
-        if level >= 50:               self.unlock("level_50")
 
     def on_pet_named(self, name: str, default_names=("Buddy","kutta","Pet")):
         if name not in default_names:
