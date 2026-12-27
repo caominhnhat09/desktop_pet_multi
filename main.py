@@ -183,6 +183,9 @@ class DesktopPet:
             self.screen_time._data.get("streak", 0),
         )
         self.achievements.on_pet_named(self.state.name)
+        self.achievements.on_pet_used(pet_type)
+        self.achievements.on_fact_learned(len(self.memory._data.get("facts", {})))
+        self._last_level = self.state.level      # to notice level-ups from any XP source
 
         # ── Timers / quit state ───────────────────────────────────────────
         self._timers     = []          # threading.Timer đang chờ
@@ -529,6 +532,14 @@ class DesktopPet:
         self.emotion.on_wake_word()
         self.achievements.on_voice_command()
 
+    def rename_pet(self, new_name: str):
+        if new_name == self.state.name:
+            return
+        self.state._data["name"] = new_name
+        self.state.save()
+        self.achievements.on_pet_rename()
+        self.achievements.on_pet_named(new_name)
+
     def _on_voice_command(self, text: str):
         print(f"[pet] voice: '{text}'")
         self._listening_mode = False
@@ -540,10 +551,8 @@ class DesktopPet:
         if rename:
             new_name = rename.group(1).capitalize()
             old_name = self.state.name
-            self.state._data["name"] = new_name
-            self.state.save()
+            self.rename_pet(new_name)
             self._queue(f"My new name is {new_name}! I love it! 🐾")
-            self.achievements.on_pet_rename()
             self.brain.respond_async(
                 f"My name was just changed from {old_name} to {new_name}!",
                 self._on_llm_response, "excited")
@@ -563,11 +572,7 @@ class DesktopPet:
                 pet_entry["text"] = reply[:200]
                 self._on_llm_response(reply, intent, emotion)
 
-            facts_before = len(self.memory._data.get("facts", {}))
-            self.memory._extract_facts(text)
-            facts_after  = len(self.memory._data.get("facts", {}))
-            if facts_after > facts_before:
-                self.achievements.on_fact_learned(facts_after)
+            self.achievements.on_chat(len(self.memory._data["exchanges"]) // 2)
             self.brain.respond_async(text, on_reply,
                                      self.app_watch.get().category)
         else:
@@ -577,8 +582,7 @@ class DesktopPet:
                 f"just did: {classified['action']} {classified.get('target', '')}",
                 self._on_llm_response, classified["action"])
 
-        chats = len(self.memory._data.get("exchanges", [])) // 2
-        self.achievements.on_chat(chats)
+        self.achievements.on_fact_learned(len(self.memory._data.get("facts", {})))
 
     def send_text_command(self, text: str):
         self.voice.send_text_command(text)
@@ -879,7 +883,8 @@ class DesktopPet:
         self.behavior._queued_trick = trick
 
     def feed(self):
-        leveled = self.state.feed()
+        hunger_before = self.state.hunger
+        self.state.feed()
         self._feeding    = True
         self._feed_timer = time.monotonic()
         self.particles.emit_hearts(5)
@@ -887,18 +892,25 @@ class DesktopPet:
         self.emotion.on_fed()
         self.achievements.on_feed(
             self.state._data.get("total_feeds", 0),
-            self.state.hunger)
+            hunger_before,
+            break_due=self.reminder.status()["state"] == "break")
         self.behavior.current_trick = "love"
         self.behavior._queued_trick = "love"
         self.brain.respond_async("I was just fed a bone!", self._on_llm_response, "fed")
         self.hud.show_now(int(self.x), int(self.y))
 
-        if leveled:
-            self.emotion.on_levelup()
-            self.particles.emit_levelup()
-            self.notify.level_up(self.state.level)
+        self._check_level_up()
 
-            self._queue(f"Level {self.state.level}! Getting stronger! 💪")
+    def _check_level_up(self):
+        """Announce a new level once, whatever gave the XP (feeding, tricks, petting, time)."""
+        level = self.state.level
+        if level <= self._last_level:
+            return
+        self._last_level = level
+        self.emotion.on_levelup()
+        self.particles.emit_levelup()
+        self.notify.level_up(level)
+        self._queue(f"Level {level}! Getting stronger! 💪")
 
     # ── Animation ─────────────────────────────────────────────────────────
 
@@ -1100,7 +1112,8 @@ class DesktopPet:
                 for msg in milestones:
                     self._queue(msg)
                     self.particles.emit_levelup()
-                    self.notify.level_up(self.screen_time.streak)
+                    self.notify.show("Milestone 🎉", msg)
+                self.achievements.on_hunger_check(self.state.hunger)
                 self._t_screen_time = now
                 # Ghi nhận 1 phút hoạt động thật (không AFK) cho "Most active hours"
                 if get_idle_seconds() < 60:
@@ -1188,6 +1201,7 @@ class DesktopPet:
                         self.state._data.get("total_tricks", 0),
                         self.state.hunger,
                         self.state.personality,
+                        self._TRICKS,
                     )
                     self.particles.emit_stars(5)
                     if now - self._t_trick_speech > 120 and random.random() < 0.25:
@@ -1216,6 +1230,7 @@ class DesktopPet:
                     self.brain.respond_async(f"Now playing: {track}",
                                              self._on_llm_response, "spotify")
 
+            self._check_level_up()
             self._handle_speech(state, ctx)
             self._pump_achievements()
 

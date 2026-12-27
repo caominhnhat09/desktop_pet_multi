@@ -52,7 +52,7 @@ HUNGER_COLORS = [
 ]
 
 # ── XP required per level (simple linear, adjust to match pet_state.py) ───────
-XP_PER_LEVEL = 100          # must match whatever pet_state uses
+XP_PER_LEVEL = 100          # level N needs N * 100 XP (see PetState._add_xp)
 
 
 def _hunger_color(h: float) -> str:
@@ -255,7 +255,7 @@ class PetHUD:
 
         # ── XP bar ────────────────────────────────────────────────────────
         xy     = self._BAR_Y_XP
-        xp_frac = min(1.0, (xp % XP_PER_LEVEL) / XP_PER_LEVEL)
+        xp_frac = min(1.0, xp / (level * XP_PER_LEVEL))
         xp_fill = int(xp_frac * bar_w)
 
         # Track

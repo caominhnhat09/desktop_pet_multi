@@ -145,7 +145,7 @@ ACHIEVEMENTS = [
     ("renamed_3",       "secret", "secret",    "🎭", "Identity Crisis",
      "Rename your pet 3 times.", True),
     ("fed_hungry_self", "secret", "secret",    "🤝", "We're the Same",
-     "Feed your pet while YOUR hunger timer is also critical... somehow.", True),
+     "Feed your starving pet while you are overdue for a break yourself.", True),
     ("trick_while_hungry", "secret", "secret", "🎪", "Suffering Artist",
      "Perform a trick while pet is starving.", True),
     ("all_colors",      "secret", "secret",    "🌈", "True Colors",
@@ -243,29 +243,36 @@ class AchievementSystem:
 
     # ── Event hooks — call these from main.py ─────────────────────────────
 
-    def on_feed(self, total_feeds: int, hunger: float):
-        if total_feeds == 1:          self.unlock("first_feed")
+    def on_feed(self, total_feeds: int, hunger: float, break_due: bool = False):
+        """hunger: value BEFORE feeding. break_due: a Pomodoro break is waiting."""
+        if total_feeds >= 1:          self.unlock("first_feed")
         if total_feeds >= 10:         self.unlock("fed_10")
         if total_feeds >= 50:         self.unlock("fed_50")
         if total_feeds >= 100:        self.unlock("fed_100")
         if hunger >= 90:              self.unlock("rescue")
+        if hunger >= 80 and break_due: self.unlock("fed_hungry_self")
 
         h = time.localtime().tm_hour
         if h == 0 or h == 1:          self.unlock("midnight_feed")
 
     def on_trick(self, trick_name: str, total_tricks: int, hunger: float,
-                 personality: str):
-        if total_tricks == 1:         self.unlock("first_trick")
+                 personality: str, pet_tricks=()):
+        """pet_tricks: every trick the current pet can do."""
+        if total_tricks >= 1:         self.unlock("first_trick")
         if total_tricks >= 10:        self.unlock("tricks_10")
         if total_tricks >= 50:        self.unlock("tricks_50")
         if total_tricks >= 100:       self.unlock("tricks_100")
         if hunger >= 80:              self.unlock("trick_while_hungry")
-        if personality == "hyper" and total_tricks >= 100:
-            self.unlock("hyper_100_tricks")
+        if personality == "hyper":
+            hyper = self._prog("hyper_tricks", 0) + 1
+            self._set_prog("hyper_tricks", hyper)
+            if hyper >= 100:          self.unlock("hyper_100_tricks")
 
         # Track seen tricks for all_tricks achievement
         self._tricks_seen.add(trick_name)
         self._set_prog("tricks_seen_count", len(self._tricks_seen))
+        if pet_tricks and set(pet_tricks) <= self._tricks_seen:
+            self.unlock("all_tricks")
 
         # Rapid tricks (3 in 60 seconds)
         now = time.monotonic()
@@ -274,6 +281,20 @@ class AchievementSystem:
                                    if now - t < 60]
         if len(self._last_trick_times) >= 3:
             self.unlock("double_trick")
+
+    def on_hunger_check(self, hunger: float):
+        """Call about once a minute. Counts days in a row with hunger below 80%."""
+        today = datetime.date.today()
+        rec   = self._prog("hunger_days", None) or {}
+        if rec.get("date") != today.isoformat():
+            yesterday = (today - datetime.timedelta(days=1)).isoformat()
+            good = rec.get("date") == yesterday and not rec.get("bad")
+            rec  = {"date": today.isoformat(), "bad": False,
+                    "days": rec.get("days", 0) + 1 if good else 0}
+        if hunger >= 80:
+            rec["bad"], rec["days"] = True, 0
+        self._set_prog("hunger_days", rec)
+        if rec["days"] >= 7:          self.unlock("never_starved")
 
     def on_session_start(self, total_sessions: int, streak: int):
         if total_sessions >= 1:       self.unlock("day_1")
@@ -317,11 +338,14 @@ class AchievementSystem:
     def on_user_name_told(self):
         self.unlock("told_name")
 
-    def on_chat(self, total_chats: int):
+    def on_chat(self, logged_chats: int):
+        """Call once per conversation. The chat log keeps only 50, so count here."""
+        total_chats = max(self._prog("chats", 0) + 1, logged_chats)
+        self._set_prog("chats", total_chats)
         if total_chats >= 50:         self.unlock("chats_50")
         if total_chats >= 200:        self.unlock("chats_200")
 
-    def on_pet_switched(self, pet_type: str):
+    def on_pet_used(self, pet_type: str):
         tried = set(self._data.get("pet_types_tried", []))
         tried.add(pet_type)
         self._data["pet_types_tried"] = list(tried)
@@ -330,6 +354,8 @@ class AchievementSystem:
         if "cat" in tried:            self.unlock("tried_cat")
         if tried >= {"dog","dragon","cat"}: self.unlock("all_pets")
 
+    def on_pet_switched(self, pet_type: str):
+        self.on_pet_used(pet_type)
         self._session_pet_switches += 1
         if self._session_pet_switches >= 5: self.unlock("pet_5_types")
 
@@ -361,8 +387,10 @@ class AchievementSystem:
     # ── Stats ─────────────────────────────────────────────────────────────
 
     def stats(self) -> dict:
+        # Old saves may still hold achievements that were removed: do not count them.
+        known   = [a for a in ACHIEVEMENTS if a[0] in self._data["unlocked"]]
         total   = len(ACHIEVEMENTS)
-        unlocked = len(self._data["unlocked"])
+        unlocked = len(known)
         pct     = int(unlocked / total * 100)
         by_tier = {}
         for aid, ach in ACHIEVEMENT_MAP.items():
@@ -376,13 +404,14 @@ class AchievementSystem:
             "total":     total,
             "unlocked":  unlocked,
             "pct":       pct,
-            "total_xp":  self._data.get("total_xp", 0),
+            "total_xp":  sum(TIER_XP[a[1]] for a in known),
             "by_tier":   by_tier,
         }
 
     def recent_unlocks(self, n: int = 5) -> list:
         """Return N most recently unlocked achievement ids."""
-        unlocked = self._data.get("unlocked", {})
+        unlocked = {k: v for k, v in self._data.get("unlocked", {}).items()
+                    if k in ACHIEVEMENT_MAP}
         sorted_ids = sorted(unlocked.items(), key=lambda x: x[1], reverse=True)
         return [aid for aid, _ in sorted_ids[:n]]
 

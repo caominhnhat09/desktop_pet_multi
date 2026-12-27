@@ -645,7 +645,7 @@ class SettingsWindow:
         # Name
         new_name = self._name_var.get().strip()
         if new_name:
-            self._pet.state._data["name"] = new_name
+            self._pet.rename_pet(new_name)
 
         # Personality
         self._pet.state._data["personality"] = self._personality_var.get()
